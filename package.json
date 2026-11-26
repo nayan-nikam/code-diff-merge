@@ -1,0 +1,15 @@
+{
+  "name": "code-diff-merge",
+  "version": "1.0.0",
+  "description": "Lightweight local-first Code Diff & Merge web application for ERP SQL stored procedures and multi-language source code.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node --test tests/diffMerge.test.js",
+    "benchmark": "node tests/benchmark.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

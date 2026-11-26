@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Code Diff &amp; Merge</title>
+  <link rel="stylesheet" href="./src/styles/main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Workspace Header -->
+    <header class="app-header">
+      <div class="header-left">
+        <div class="brand">
+          <svg class="brand-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="2.5" y="3.5" width="8.5" height="17" rx="1.5" stroke="currentColor" stroke-width="1.8" />
+            <rect x="13" y="3.5" width="8.5" height="17" rx="1.5" stroke="currentColor" stroke-width="1.8" />
+            <path d="M5 8.5H8.5M5 12H8.5M15.5 8.5H19M15.5 12H19M17.25 10.25V13.75" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+          <h1 class="brand-title">Code Diff &amp; Merge</h1>
+        </div>
+        <span id="status-badge" class="status-badge status-idle" role="status" aria-live="polite">Ready</span>
+      </div>
+
+      <div class="header-actions">
+        <label class="sample-picker" title="Load a realistic code sample">
+          <span class="sr-only">Load sample snippet</span>
+          <select id="sample-select" class="select-control">
+            <option value="">Load Sample…</option>
+            <option value="sql">SQL Stored Procedure</option>
+            <option value="angular-ts">Angular TypeScript</option>
+            <option value="angular-html">Angular HTML Template</option>
+            <option value="csharp">C# ERP Tax Service</option>
+          </select>
+        </label>
+        <button type="button" id="btn-swap" class="btn btn-secondary" title="Swap Main and Production code">
+          Swap
+        </button>
+        <button type="button" id="btn-reset-all" class="btn btn-secondary" title="Reset editors, diff, and merged output">
+          Reset
+        </button>
+        <button type="button" id="btn-compare" class="btn btn-primary" title="Compare Main and Production">
+          Compare
+        </button>
+      </div>
+    </header>
+
+    <!-- Non-blocking Contextual Notice Banner (Outdated diff / Confirm fresh compare) -->
+    <div id="notice-banner" class="notice-banner hidden" role="alert">
+      <span id="notice-text" class="notice-text"></span>
+      <div id="notice-actions" class="notice-actions"></div>
+    </div>
+
+    <main class="workspace">
+      <!-- Source Input Panels -->
+      <section class="source-section" aria-label="Source code inputs">
+        <div class="editor-grid">
+          <!-- Left Panel: MAIN -->
+          <article class="editor-panel panel-main">
+            <div class="panel-header">
+              <div class="panel-title-group">
+                <span class="branch-badge branch-main">MAIN</span>
+                <span class="panel-subtitle">Base branch</span>
+              </div>
+              <div class="panel-controls">
+                <select id="lang-main" class="select-control select-sm" aria-label="Main language"></select>
+                <button type="button" id="btn-copy-main" class="btn btn-ghost btn-sm">Copy</button>
+                <button type="button" id="btn-clear-main" class="btn btn-ghost btn-sm">Clear</button>
+              </div>
+            </div>
+            <div id="editor-main-mount" class="editor-mount"></div>
+          </article>
+
+          <!-- Right Panel: PRODUCTION -->
+          <article class="editor-panel panel-prod">
+            <div class="panel-header">
+              <div class="panel-title-group">
+                <span class="branch-badge branch-prod">PRODUCTION</span>
+                <span class="panel-subtitle">Incoming branch</span>
+              </div>
+              <div class="panel-controls">
+                <select id="lang-prod" class="select-control select-sm" aria-label="Production language"></select>
+                <button type="button" id="btn-copy-prod" class="btn btn-ghost btn-sm">Copy</button>
+                <button type="button" id="btn-clear-prod" class="btn btn-ghost btn-sm">Clear</button>
+              </div>
+            </div>
+            <div id="editor-prod-mount" class="editor-mount"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Comparison Toolbar & Summary -->
+      <section class="diff-section" aria-label="Comparison and selective merge">
+        <div class="diff-toolbar">
+          <div class="toolbar-group options-group">
+            <label class="check-option">
+              <input type="checkbox" id="opt-ignore-indent" />
+              <span>Ignore indentation</span>
+            </label>
+            <label class="check-option">
+              <input type="checkbox" id="opt-ignore-trailing" />
+              <span>Ignore trailing whitespace</span>
+            </label>
+            <label class="check-option">
+              <input type="checkbox" id="opt-ignore-blank" />
+              <span>Ignore blank lines</span>
+            </label>
+            <label class="check-option">
+              <input type="checkbox" id="opt-show-unchanged" checked />
+              <span>Show unchanged lines</span>
+            </label>
+            <label class="check-option">
+              <input type="checkbox" id="opt-word-diff" checked />
+              <span>Word-level diff</span>
+            </label>
+          </div>
+
+          <div class="toolbar-group nav-group">
+            <button type="button" id="btn-prev-change" class="btn btn-secondary btn-sm" disabled>Prev</button>
+            <span id="change-counter" class="change-counter">0 of 0</span>
+            <button type="button" id="btn-next-change" class="btn btn-secondary btn-sm" disabled>Next</button>
+            <select id="jump-change-select" class="select-control select-sm" aria-label="Jump to change" disabled>
+              <option value="">Jump to change…</option>
+            </select>
+          </div>
+
+          <div class="toolbar-group bulk-group">
+            <button type="button" id="btn-all-main" class="btn btn-secondary btn-sm" disabled>Select All Main</button>
+            <button type="button" id="btn-all-prod" class="btn btn-secondary btn-sm" disabled>Select All Production</button>
+            <button type="button" id="btn-reset-decisions" class="btn btn-ghost btn-sm" disabled>Reset Decisions</button>
+          </div>
+        </div>
+
+        <!-- Comparison Summary Strip -->
+        <div class="summary-bar" aria-label="Comparison summary">
+          <div class="summary-item stat-added">
+            <span class="stat-label">Added lines</span>
+            <strong id="stat-added" class="stat-value">0</strong>
+          </div>
+          <div class="summary-item stat-deleted">
+            <span class="stat-label">Deleted lines</span>
+            <strong id="stat-deleted" class="stat-value">0</strong>
+          </div>
+          <div class="summary-item stat-modified">
+            <span class="stat-label">Modified blocks</span>
+            <strong id="stat-modified" class="stat-value">0</strong>
+          </div>
+          <div class="summary-item stat-unchanged">
+            <span class="stat-label">Unchanged lines</span>
+            <strong id="stat-unchanged" class="stat-value">0</strong>
+          </div>
+          <div class="summary-item stat-unresolved">
+            <span class="stat-label">Unresolved changes</span>
+            <strong id="stat-unresolved" class="stat-value">0</strong>
+          </div>
+        </div>
+
+        <!-- Side-by-Side Diff Viewer -->
+        <div id="diff-viewer-mount" class="diff-viewer-mount"></div>
+      </section>
+
+      <!-- Merged Result Section -->
+      <section class="merged-section" aria-label="Merged output">
+        <div class="panel-header merged-header">
+          <div class="panel-title-group">
+            <h2 class="merged-title">MERGED RESULT</h2>
+            <span id="merged-lang-badge" class="meta-pill">SQL (.sql)</span>
+            <span id="manual-edit-badge" class="meta-pill pill-warn hidden">Edited manually</span>
+          </div>
+          <div class="panel-controls merged-controls">
+            <button type="button" id="btn-undo" class="btn btn-secondary btn-sm" disabled title="Undo last merge decision">Undo</button>
+            <button type="button" id="btn-redo" class="btn btn-secondary btn-sm" disabled title="Redo merge decision">Redo</button>
+            <button type="button" id="btn-reset-merged" class="btn btn-secondary btn-sm" disabled title="Rebuild merged result from current merge decisions">Reset Merged</button>
+            <button type="button" id="btn-clear-merged" class="btn btn-ghost btn-sm" title="Clear merged editor">Clear</button>
+            <button type="button" id="btn-copy-merged" class="btn btn-secondary btn-sm">Copy Merged</button>
+            <button type="button" id="btn-download-merged" class="btn btn-primary btn-sm">Download</button>
+          </div>
+        </div>
+        <div id="editor-merged-mount" class="editor-mount editor-mount-merged"></div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <span>100% local in-browser processing — no source code leaves your machine or is saved to browser storage.</span>
+    </footer>
+  </div>
+
+  <!-- Toast feedback -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
