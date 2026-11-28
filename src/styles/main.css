@@ -46,6 +46,116 @@
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
 }
 
+/* ── Dark Theme ── */
+html.dark {
+  --bg-canvas: #0d1117;
+  --bg-surface: #161b22;
+  --bg-subtle: #21262d;
+  --bg-muted: #30363d;
+  --border: #30363d;
+  --border-strong: #484f58;
+
+  --text-primary: #e6edf3;
+  --text-secondary: #8b949e;
+  --text-muted: #6e7681;
+
+  --accent: #4493f8;
+  --accent-hover: #1f6feb;
+  --accent-soft: #0d2149;
+  --accent-border: #1f6feb;
+
+  --main-badge-bg: #1a1f6e22;
+  --main-badge-fg: #a5b4fc;
+  --prod-badge-bg: #0a3d2222;
+  --prod-badge-fg: #6ee7b7;
+
+  --diff-add-bg: #0d2a1a;
+  --diff-add-gutter: #0f3a22;
+  --diff-add-word: #145a30;
+  --diff-add-fg: #56d364;
+
+  --diff-del-bg: #2d1212;
+  --diff-del-gutter: #3d1515;
+  --diff-del-word: #5a1f1f;
+  --diff-del-fg: #f85149;
+
+  --diff-mod-main-bg: #2d1212;
+  --diff-mod-prod-bg: #0d2a1a;
+  --diff-empty-bg: #1c2128;
+
+  --warn-bg: #2d1f00;
+  --warn-border: #9e6a03;
+  --warn-fg: #e3b341;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+/* Dark-specific overrides that can't be done via variables alone */
+html.dark .code-editor-gutter {
+  background: #1c2128;
+}
+
+html.dark .summary-bar {
+  background: #1c2128;
+}
+
+html.dark .diff-fold-bar {
+  background: #21262d;
+  color: #8b949e;
+}
+
+html.dark .diff-fold-bar:hover {
+  background: #30363d;
+  color: #e6edf3;
+}
+
+html.dark .diff-block-bar {
+  background: #1c2128;
+}
+
+html.dark .diff-identical-state {
+  background: #0d2a1a;
+  border-bottom-color: #145a30;
+}
+
+html.dark .toast {
+  background: #21262d;
+  color: #e6edf3;
+  border: 1px solid #30363d;
+}
+
+html.dark .toast-error {
+  background: #3d0c0c;
+}
+
+html.dark .toast-success {
+  background: #0d2a1a;
+}
+
+html.dark .select-control {
+  background-color: #21262d;
+  color: #e6edf3;
+  border-color: #484f58;
+  color-scheme: dark;
+}
+
+html.dark .tok-keyword  { color: #ff7b72; }
+html.dark .tok-string   { color: #a5d6ff; }
+html.dark .tok-comment  { color: #8b949e; }
+html.dark .tok-variable { color: #d2a8ff; }
+html.dark .tok-number   { color: #79c0ff; }
+html.dark .tok-decorator{ color: #ffa657; }
+html.dark .tok-tag      { color: #7ee787; }
+html.dark .tok-attr     { color: #79c0ff; }
+
+/* Dark theme toggle button animation */
+#btn-theme-toggle {
+  transition: transform 0.2s ease;
+}
+#btn-theme-toggle:hover {
+  transform: rotate(20deg);
+}
+
 *,
 *::before,
 *::after {

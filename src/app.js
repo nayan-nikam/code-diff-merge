@@ -175,6 +175,24 @@ class CodeDiffMergeApp {
   }
 
   _bindEvents() {
+    // Dark / Light theme toggle
+    const btnTheme = document.getElementById('btn-theme-toggle');
+    const iconMoon = document.getElementById('icon-moon');
+    const iconSun  = document.getElementById('icon-sun');
+    const applyTheme = (dark) => {
+      document.documentElement.classList.toggle('dark', dark);
+      iconMoon.classList.toggle('hidden', dark);
+      iconSun.classList.toggle('hidden', !dark);
+      localStorage.setItem('cdm-theme', dark ? 'dark' : 'light');
+    };
+    // Restore saved preference (default: system preference)
+    const saved = localStorage.getItem('cdm-theme');
+    const prefersDark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    applyTheme(prefersDark);
+    btnTheme.addEventListener('click', () => {
+      applyTheme(!document.documentElement.classList.contains('dark'));
+    });
+
     // Header actions
     this.el.btnCompare.addEventListener('click', () => this.requestCompare());
     this.el.btnSwap.addEventListener('click', () => this.swapSources());
