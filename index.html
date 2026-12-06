@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Code Diff &amp; Merge</title>
+  <title>DiffLens</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2310b981'/%3E%3Crect x='5' y='6' width='9' height='20' rx='2' fill='none' stroke='%23fff' stroke-width='2.2'/%3E%3Crect x='18' y='6' width='9' height='20' rx='2' fill='none' stroke='%23fff' stroke-width='2.2'/%3E%3Cpath d='M7.5 12h4M7.5 16h4M20.5 12h4M20.5 16h4M22.5 14v4' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./src/styles/main.css" />
 </head>
 <body>
@@ -12,14 +13,24 @@
     <header class="app-header">
       <div class="header-left">
         <div class="brand">
-          <svg class="brand-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <rect x="2.5" y="3.5" width="8.5" height="17" rx="1.5" stroke="currentColor" stroke-width="1.8" />
-            <rect x="13" y="3.5" width="8.5" height="17" rx="1.5" stroke="currentColor" stroke-width="1.8" />
-            <path d="M5 8.5H8.5M5 12H8.5M15.5 8.5H19M15.5 12H19M17.25 10.25V13.75" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-          </svg>
-          <h1 class="brand-title">Code Diff &amp; Merge</h1>
+          <span class="brand-badge" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <rect x="2.5" y="3.5" width="8.5" height="17" rx="1.5" stroke="currentColor" stroke-width="2" />
+              <rect x="13" y="3.5" width="8.5" height="17" rx="1.5" stroke="currentColor" stroke-width="2" />
+              <path d="M5 9H8.5M5 13H8.5M15.5 9H19M15.5 13H19M17.25 11.25V14.75" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+          </span>
+          <h1 class="brand-title">DiffLens</h1>
         </div>
-        <span id="status-badge" class="status-badge status-idle" role="status" aria-live="polite">Ready</span>
+
+        <!-- Inline Mode Tabs -->
+        <nav class="mode-tabs-bar" aria-label="Comparison mode">
+          <button type="button" class="mode-tab is-active" data-mode="text" aria-selected="true">Text</button>
+          <button type="button" class="mode-tab" data-mode="json" aria-selected="false">JSON</button>
+          <button type="button" class="mode-tab" data-mode="csv" aria-selected="false" title="Spreadsheet, CSV, TSV &amp; XLSX diff">Document</button>
+          <button type="button" class="mode-tab" data-mode="image" aria-selected="false">Image</button>
+          <button type="button" class="mode-tab" data-mode="folder" aria-selected="false">Folder</button>
+        </nav>
       </div>
 
       <div class="header-actions">
@@ -39,9 +50,10 @@
         <button type="button" id="btn-reset-all" class="btn btn-secondary" title="Reset editors, diff, and merged output">
           Reset
         </button>
-        <button type="button" id="btn-compare" class="btn btn-primary" title="Compare Main and Production">
+        <button type="button" id="btn-compare" class="btn btn-primary" title="Compare Main and Production (Ctrl+Enter)">
           Compare
         </button>
+        <button type="button" id="btn-shortcuts" class="btn btn-ghost" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
         <button type="button" id="btn-theme-toggle" class="btn btn-ghost" title="Toggle dark / light theme" aria-label="Toggle theme">
           <svg id="icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <svg id="icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true" class="hidden"><circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="2"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -56,137 +68,446 @@
     </div>
 
     <main class="workspace">
-      <!-- Source Input Panels -->
-      <section class="source-section" aria-label="Source code inputs">
-        <div class="editor-grid">
-          <!-- Left Panel: MAIN -->
-          <article class="editor-panel panel-main">
-            <div class="panel-header">
-              <div class="panel-title-group">
-                <span class="branch-badge branch-main">MAIN</span>
-                <span class="panel-subtitle">Base branch</span>
+      <div id="mode-text" class="mode-view">
+        <div class="text-workbench">
+          <!-- Diffchecker-style Left Sidebar -->
+          <aside id="diff-sidebar" class="diff-sidebar" aria-label="Diff tools and history">
+            <div id="sidebar-intro-card" class="sidebar-intro-card">
+              <div class="sidebar-intro-title">Compare code</div>
+              <div class="sidebar-intro-sub">Find &amp; merge differences locally in your browser</div>
+            </div>
+            <div class="sidebar-top-row">
+              <div class="sidebar-tabs" role="tablist">
+                <button type="button" id="btn-sidebar-tools" class="sidebar-tab is-active" role="tab" aria-selected="true">Tools</button>
+                <button type="button" id="btn-sidebar-history" class="sidebar-tab" role="tab" aria-selected="false">
+                  History <span id="sidebar-history-count" class="count-badge hidden">0</span>
+                </button>
               </div>
-              <div class="panel-controls">
-                <select id="lang-main" class="select-control select-sm" aria-label="Main language"></select>
-                <button type="button" id="btn-copy-main" class="btn btn-ghost btn-sm">Copy</button>
-                <button type="button" id="btn-clear-main" class="btn btn-ghost btn-sm">Clear</button>
+              <button type="button" id="btn-toggle-sidebar" class="btn btn-ghost btn-sm sidebar-collapse-btn" title="Collapse / expand sidebar" aria-label="Toggle sidebar">«</button>
+            </div>
+
+            <!-- Tools Tab Content -->
+            <div id="sidebar-tab-tools" class="sidebar-body">
+              <div class="sidebar-section">
+                <h3 class="sidebar-heading">Display</h3>
+
+                <div class="sidebar-control-row">
+                  <span class="sidebar-label">Layout</span>
+                  <div class="segmented-control" role="group" aria-label="Diff view mode">
+                    <button type="button" id="btn-view-split" class="seg-btn is-active" aria-pressed="true">Split</button>
+                    <button type="button" id="btn-view-unified" class="seg-btn" aria-pressed="false">Unified</button>
+                  </div>
+                </div>
+
+                <label class="switch-row" title="Automatically recompute diff while typing">
+                  <span>Real-time editor</span>
+                  <input type="checkbox" id="opt-realtime" class="switch-input" />
+                  <span class="switch-track"></span>
+                </label>
+
+                <div class="sidebar-group-box">
+                  <div class="switch-row-wrap">
+                    <span class="switch-label-with-more">
+                      <label for="opt-hide-whitespace" class="switch-text-label" title="Ignore indentation and trailing whitespace differences">Hide whitespace changes</label>
+                      <button type="button" id="btn-toggle-ws-details" class="btn-inline-more" title="Expand whitespace &amp; comparison options" aria-expanded="false">▾</button>
+                    </span>
+                    <label class="switch-control" aria-label="Hide whitespace changes">
+                      <input type="checkbox" id="opt-hide-whitespace" class="switch-input" />
+                      <span class="switch-track"></span>
+                    </label>
+                  </div>
+                  <div id="ws-details-box" class="sidebar-suboptions hidden">
+                    <label class="check-option">
+                      <input type="checkbox" id="opt-ignore-indent" />
+                      <span>Ignore indentation</span>
+                    </label>
+                    <label class="check-option">
+                      <input type="checkbox" id="opt-ignore-trailing" />
+                      <span>Ignore trailing whitespace</span>
+                    </label>
+                    <label class="check-option">
+                      <input type="checkbox" id="opt-ignore-blank" />
+                      <span>Ignore blank lines</span>
+                    </label>
+                    <label class="check-option">
+                      <input type="checkbox" id="opt-ignore-case" />
+                      <span>Ignore case</span>
+                    </label>
+                    <label class="check-option">
+                      <input type="checkbox" id="opt-show-unchanged" checked />
+                      <span>Show unchanged lines</span>
+                    </label>
+                    <label class="check-option">
+                      <input type="checkbox" id="opt-word-diff" checked />
+                      <span>Word-level diff</span>
+                    </label>
+                    <label class="check-option">
+                      <input type="checkbox" id="opt-collapse-inputs" />
+                      <span>Collapse Inputs</span>
+                    </label>
+                  </div>
+                </div>
+
+                <label class="switch-row" title="Collapse unchanged blocks to context lines">
+                  <span>Hide unchanged lines</span>
+                  <input type="checkbox" id="opt-hide-unchanged" class="switch-input" />
+                  <span class="switch-track"></span>
+                </label>
+
+                <label class="switch-row">
+                  <span>Line wrap</span>
+                  <input type="checkbox" id="opt-line-wrap" class="switch-input" />
+                  <span class="switch-track"></span>
+                </label>
+
+                <label class="switch-row" title="Enable 3-Way Merge with a BASE common ancestor pane">
+                  <span>3-Way merge</span>
+                  <input type="checkbox" id="opt-three-way" class="switch-input" />
+                  <span class="switch-track"></span>
+                </label>
+
+                <div class="sidebar-control-row">
+                  <label class="sidebar-label" for="opt-precision">Diff precision</label>
+                  <select id="opt-precision" class="select-control select-sm" aria-label="Diff precision">
+                    <option value="word" selected>Word</option>
+                    <option value="char">Character</option>
+                    <option value="line">Line</option>
+                  </select>
+                </div>
+
+                <div class="sidebar-control-row">
+                  <label class="sidebar-label" for="opt-sidebar-syntax">Syntax</label>
+                  <select id="opt-sidebar-syntax" class="select-control select-sm" aria-label="Syntax language"></select>
+                </div>
+              </div>
+
+              <div class="sidebar-section">
+                <h3 class="sidebar-heading">Process</h3>
+
+                <button type="button" id="btn-ignore-rules" class="sidebar-nav-btn">
+                  <span>Ignore <span id="ignore-rules-count" class="count-badge hidden">0</span></span>
+                  <span class="chevron">›</span>
+                </button>
+
+                <button type="button" id="btn-sidebar-transforms" class="sidebar-nav-btn" aria-expanded="false">
+                  <span>Transform text</span>
+                  <span class="chevron">›</span>
+                </button>
+                <div id="sidebar-transforms-box" class="sidebar-suboptions hidden">
+                  <select id="sidebar-transform-target" class="select-control select-sm" aria-label="Transform target">
+                    <option value="both">Target: Both</option>
+                    <option value="main">Target: Main</option>
+                    <option value="production">Target: Production</option>
+                  </select>
+                  <div class="sidebar-transform-grid">
+                    <button type="button" class="btn btn-secondary btn-sm" data-sidebar-transform="trim-lines">Trim lines</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-sidebar-transform="sort-asc">Sort A→Z</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-sidebar-transform="dedupe-lines">Dedupe</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-sidebar-transform="remove-blank-lines">No blanks</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-sidebar-transform="lowercase">Lowercase</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-sidebar-transform="prettify">Prettify</button>
+                  </div>
+                </div>
+
+                <div class="sidebar-btn-pair">
+                  <button type="button" id="btn-sidebar-swap" class="btn btn-secondary btn-sm">Swap</button>
+                  <button type="button" id="btn-sidebar-reset" class="btn btn-ghost btn-sm">Reset</button>
+                </div>
               </div>
             </div>
-            <div id="editor-main-mount" class="editor-mount"></div>
-          </article>
 
-          <!-- Right Panel: PRODUCTION -->
-          <article class="editor-panel panel-prod">
-            <div class="panel-header">
-              <div class="panel-title-group">
-                <span class="branch-badge branch-prod">PRODUCTION</span>
-                <span class="panel-subtitle">Incoming branch</span>
-              </div>
-              <div class="panel-controls">
-                <select id="lang-prod" class="select-control select-sm" aria-label="Production language"></select>
-                <button type="button" id="btn-copy-prod" class="btn btn-ghost btn-sm">Copy</button>
-                <button type="button" id="btn-clear-prod" class="btn btn-ghost btn-sm">Clear</button>
+            <!-- History Tab Content -->
+            <div id="sidebar-tab-history" class="sidebar-body hidden">
+              <div class="sidebar-section">
+                <div class="sidebar-history-head">
+                  <h3 class="sidebar-heading">Session History</h3>
+                  <button type="button" id="btn-sidebar-clear-history" class="btn btn-ghost btn-sm">Clear</button>
+                </div>
+                <p class="sidebar-hint">Volatile RAM-only snapshots for this tab session.</p>
+                <div id="sidebar-history-list" class="sidebar-history-list"></div>
               </div>
             </div>
-            <div id="editor-prod-mount" class="editor-mount"></div>
-          </article>
+
+            <!-- Pinned Quick Actions -->
+            <div class="sidebar-footer">
+              <button type="button" id="btn-goto-first-change" class="btn btn-primary btn-sm sidebar-footer-btn" disabled>Go to first change</button>
+              <button type="button" id="btn-edit-input" class="btn btn-secondary btn-sm sidebar-footer-btn">Edit input</button>
+            </div>
+          </aside>
+
+          <button type="button" id="btn-expand-sidebar" class="sidebar-expand-rail hidden" title="Expand sidebar" aria-label="Expand sidebar">»</button>
+
+          <!-- Main Diffchecker Workbench -->
+          <div id="workbench-main" class="workbench-main">
+            <!-- Source Input Panels -->
+            <section id="source-section" class="source-section" aria-label="Source code inputs">
+              <div id="editor-grid" class="editor-grid">
+                <!-- Optional 3-Way Common Ancestor Panel: BASE -->
+                <article id="panel-base" class="editor-panel panel-base hidden">
+                  <div class="panel-header">
+                    <div class="panel-title-group">
+                      <span class="branch-badge branch-base">BASE</span>
+                      <span class="panel-subtitle">Common ancestor</span>
+                      <span id="file-label-base" class="file-name-pill hidden"></span>
+                    </div>
+                    <div class="panel-controls">
+                      <select id="lang-base" class="select-control select-sm" aria-label="Base language"></select>
+                      <input type="file" id="file-input-base" class="sr-only" />
+                      <button type="button" id="btn-upload-base" class="btn btn-ghost btn-sm" title="Upload file into Base">Upload</button>
+                      <button type="button" id="btn-copy-base" class="btn btn-ghost btn-sm">Copy</button>
+                      <button type="button" id="btn-clear-base" class="btn btn-ghost btn-sm">Clear</button>
+                    </div>
+                  </div>
+                  <div id="editor-base-mount" class="editor-mount"></div>
+                </article>
+
+                <!-- Left Panel: MAIN -->
+                <article class="editor-panel panel-main">
+                  <div class="panel-header">
+                    <div class="panel-title-group">
+                      <span class="branch-badge branch-main">MAIN</span>
+                      <span class="panel-subtitle">Base branch</span>
+                      <span id="file-label-main" class="file-name-pill hidden"></span>
+                    </div>
+                    <div class="panel-controls">
+                      <select id="lang-main" class="select-control select-sm" aria-label="Main language"></select>
+                      <select id="transform-main" class="select-control select-sm" aria-label="Transform Main text" title="Apply text transform to Main">
+                        <option value="">Transforms…</option>
+                        <option value="trim-lines">Trim lines</option>
+                        <option value="sort-asc">Sort A→Z</option>
+                        <option value="dedupe-lines">Deduplicate lines</option>
+                        <option value="remove-blank-lines">Remove blank lines</option>
+                        <option value="lowercase">Lowercase</option>
+                        <option value="prettify">Prettify JSON/XML/SQL</option>
+                      </select>
+                      <input type="file" id="file-input-main" multiple class="sr-only" />
+                      <button type="button" id="btn-upload-main" class="btn btn-ghost btn-sm" title="Upload 1 or 2 files (supports before/after or name + me auto-routing)">Upload</button>
+                      <button type="button" id="btn-copy-main" class="btn btn-ghost btn-sm">Copy</button>
+                      <button type="button" id="btn-clear-main" class="btn btn-ghost btn-sm">Clear</button>
+                    </div>
+                  </div>
+                  <div id="editor-main-mount" class="editor-mount"></div>
+                </article>
+
+                <!-- Right Panel: PRODUCTION -->
+                <article class="editor-panel panel-prod">
+                  <div class="panel-header">
+                    <div class="panel-title-group">
+                      <span class="branch-badge branch-prod">PRODUCTION</span>
+                      <span class="panel-subtitle">Incoming branch</span>
+                      <span id="file-label-prod" class="file-name-pill hidden"></span>
+                    </div>
+                    <div class="panel-controls">
+                      <select id="lang-prod" class="select-control select-sm" aria-label="Production language"></select>
+                      <select id="transform-prod" class="select-control select-sm" aria-label="Transform Production text" title="Apply text transform to Production">
+                        <option value="">Transforms…</option>
+                        <option value="trim-lines">Trim lines</option>
+                        <option value="sort-asc">Sort A→Z</option>
+                        <option value="dedupe-lines">Deduplicate lines</option>
+                        <option value="remove-blank-lines">Remove blank lines</option>
+                        <option value="lowercase">Lowercase</option>
+                        <option value="prettify">Prettify JSON/XML/SQL</option>
+                      </select>
+                      <input type="file" id="file-input-prod" multiple class="sr-only" />
+                      <button type="button" id="btn-upload-prod" class="btn btn-ghost btn-sm" title="Upload 1 or 2 files (supports before/after or name + me auto-routing)">Upload</button>
+                      <button type="button" id="btn-copy-prod" class="btn btn-ghost btn-sm">Copy</button>
+                      <button type="button" id="btn-clear-prod" class="btn btn-ghost btn-sm">Clear</button>
+                    </div>
+                  </div>
+                  <div id="editor-prod-mount" class="editor-mount"></div>
+                </article>
+              </div>
+              <div class="source-compare-bar">
+                <button type="button" id="btn-compare-inline" class="btn btn-primary btn-lg">Compare</button>
+              </div>
+            </section>
+
+            <!-- Minimal Top Bar & Continuous Diff Viewer -->
+            <section id="diff-section" class="diff-section" aria-label="Comparison and selective merge">
+              <div class="diff-topbar">
+                <div class="summary-bar compact-summary" aria-label="Comparison summary">
+                  <div class="summary-item stat-added">
+                    <span class="stat-label">Added lines</span>
+                    <strong id="stat-added" class="stat-value">0</strong>
+                  </div>
+                  <div class="summary-item stat-deleted">
+                    <span class="stat-label">Deleted lines</span>
+                    <strong id="stat-deleted" class="stat-value">0</strong>
+                  </div>
+                  <div class="summary-item stat-modified">
+                    <span class="stat-label">Modified blocks</span>
+                    <strong id="stat-modified" class="stat-value">0</strong>
+                  </div>
+                  <div class="summary-item stat-unchanged">
+                    <span class="stat-label">Unchanged lines</span>
+                    <strong id="stat-unchanged" class="stat-value">0</strong>
+                  </div>
+                  <div class="summary-item stat-unresolved">
+                    <span class="stat-label">Unresolved changes</span>
+                    <strong id="stat-unresolved" class="stat-value">0</strong>
+                  </div>
+                </div>
+
+                <div class="diff-topbar-actions">
+                  <div class="toolbar-group nav-group">
+                    <button type="button" id="btn-prev-change" class="btn btn-secondary btn-sm" disabled>Prev</button>
+                    <span id="change-counter" class="change-counter">0 of 0</span>
+                    <button type="button" id="btn-next-change" class="btn btn-secondary btn-sm" disabled>Next</button>
+                  </div>
+
+                  <div class="toolbar-group bulk-group">
+                    <button type="button" id="btn-reset-decisions" class="btn btn-ghost btn-sm" disabled>Reset Decisions</button>
+                    <div class="dropdown-wrap">
+                      <button type="button" id="btn-export-menu" class="btn btn-secondary btn-sm" disabled aria-expanded="false">Export ▾</button>
+                      <div id="export-dropdown-menu" class="dropdown-menu hidden">
+                        <button type="button" id="btn-export-patch" class="dropdown-item" disabled>Export .patch</button>
+                        <button type="button" id="btn-export-report" class="dropdown-item" disabled>Export HTML/PDF Report</button>
+                      </div>
+                    </div>
+                    <button type="button" id="btn-explain-changes" class="btn btn-explain btn-sm" disabled title="Local heuristic analysis of changes and risks">✨ Explain</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Side-by-Side / Unified Continuous Diff Viewer + Minimap -->
+              <div class="diff-viewer-shell">
+                <div id="diff-viewer-mount" class="diff-viewer-mount"></div>
+                <div id="diff-minimap" class="diff-minimap hidden" title="Interactive Diff Minimap — click to jump to change" aria-label="Diff minimap"></div>
+              </div>
+            </section>
+
+            <!-- Merged Result Section (Minimized by default, expands on click) -->
+            <section id="merged-section" class="merged-section is-minimized" aria-label="Merged output">
+              <div id="merged-header-bar" class="panel-header merged-header" role="button" tabindex="0" aria-expanded="false" title="Click to expand / minimize Merged Result">
+                <div class="panel-title-group">
+                  <span id="merged-chevron" class="merged-chevron" aria-hidden="true">▸</span>
+                  <h2 class="merged-title">MERGED RESULT</h2>
+                  <span id="merged-lang-badge" class="meta-pill">SQL (.sql)</span>
+                  <span id="manual-edit-badge" class="meta-pill pill-warn hidden">Edited manually</span>
+                </div>
+                <div class="panel-controls merged-controls">
+                  <div class="merged-expanded-only">
+                    <button type="button" id="btn-undo" class="btn btn-secondary btn-sm" disabled title="Undo last merge decision">Undo</button>
+                    <button type="button" id="btn-redo" class="btn btn-secondary btn-sm" disabled title="Redo merge decision">Redo</button>
+                    <button type="button" id="btn-reset-merged" class="btn btn-secondary btn-sm" disabled title="Rebuild merged result from current merge decisions">Reset Merged</button>
+                    <button type="button" id="btn-clear-merged" class="btn btn-ghost btn-sm" title="Clear merged editor">Clear</button>
+                  </div>
+                  <button type="button" id="btn-copy-merged" class="btn btn-secondary btn-sm">Copy Merged</button>
+                  <button type="button" id="btn-download-merged" class="btn btn-primary btn-sm">Download</button>
+                  <button type="button" id="btn-toggle-merged" class="btn btn-ghost btn-sm" aria-label="Toggle Merged Result">Expand</button>
+                </div>
+              </div>
+              <div id="editor-merged-mount" class="editor-mount editor-mount-merged"></div>
+            </section>
+          </div>
         </div>
-      </section>
+      </div>
 
-      <!-- Comparison Toolbar & Summary -->
-      <section class="diff-section" aria-label="Comparison and selective merge">
-        <div class="diff-toolbar">
-          <div class="toolbar-group options-group">
-            <label class="check-option">
-              <input type="checkbox" id="opt-ignore-indent" />
-              <span>Ignore indentation</span>
-            </label>
-            <label class="check-option">
-              <input type="checkbox" id="opt-ignore-trailing" />
-              <span>Ignore trailing whitespace</span>
-            </label>
-            <label class="check-option">
-              <input type="checkbox" id="opt-ignore-blank" />
-              <span>Ignore blank lines</span>
-            </label>
-            <label class="check-option">
-              <input type="checkbox" id="opt-show-unchanged" checked />
-              <span>Show unchanged lines</span>
-            </label>
-            <label class="check-option">
-              <input type="checkbox" id="opt-word-diff" checked />
-              <span>Word-level diff</span>
-            </label>
-          </div>
-
-          <div class="toolbar-group nav-group">
-            <button type="button" id="btn-prev-change" class="btn btn-secondary btn-sm" disabled>Prev</button>
-            <span id="change-counter" class="change-counter">0 of 0</span>
-            <button type="button" id="btn-next-change" class="btn btn-secondary btn-sm" disabled>Next</button>
-            <select id="jump-change-select" class="select-control select-sm" aria-label="Jump to change" disabled>
-              <option value="">Jump to change…</option>
-            </select>
-          </div>
-
-          <div class="toolbar-group bulk-group">
-            <button type="button" id="btn-all-main" class="btn btn-secondary btn-sm" disabled>Select All Main</button>
-            <button type="button" id="btn-all-prod" class="btn btn-secondary btn-sm" disabled>Select All Production</button>
-            <button type="button" id="btn-reset-decisions" class="btn btn-ghost btn-sm" disabled>Reset Decisions</button>
-          </div>
-        </div>
-
-        <!-- Comparison Summary Strip -->
-        <div class="summary-bar" aria-label="Comparison summary">
-          <div class="summary-item stat-added">
-            <span class="stat-label">Added lines</span>
-            <strong id="stat-added" class="stat-value">0</strong>
-          </div>
-          <div class="summary-item stat-deleted">
-            <span class="stat-label">Deleted lines</span>
-            <strong id="stat-deleted" class="stat-value">0</strong>
-          </div>
-          <div class="summary-item stat-modified">
-            <span class="stat-label">Modified blocks</span>
-            <strong id="stat-modified" class="stat-value">0</strong>
-          </div>
-          <div class="summary-item stat-unchanged">
-            <span class="stat-label">Unchanged lines</span>
-            <strong id="stat-unchanged" class="stat-value">0</strong>
-          </div>
-          <div class="summary-item stat-unresolved">
-            <span class="stat-label">Unresolved changes</span>
-            <strong id="stat-unresolved" class="stat-value">0</strong>
-          </div>
-        </div>
-
-        <!-- Side-by-Side Diff Viewer -->
-        <div id="diff-viewer-mount" class="diff-viewer-mount"></div>
-      </section>
-
-      <!-- Merged Result Section -->
-      <section class="merged-section" aria-label="Merged output">
-        <div class="panel-header merged-header">
-          <div class="panel-title-group">
-            <h2 class="merged-title">MERGED RESULT</h2>
-            <span id="merged-lang-badge" class="meta-pill">SQL (.sql)</span>
-            <span id="manual-edit-badge" class="meta-pill pill-warn hidden">Edited manually</span>
-          </div>
-          <div class="panel-controls merged-controls">
-            <button type="button" id="btn-undo" class="btn btn-secondary btn-sm" disabled title="Undo last merge decision">Undo</button>
-            <button type="button" id="btn-redo" class="btn btn-secondary btn-sm" disabled title="Redo merge decision">Redo</button>
-            <button type="button" id="btn-reset-merged" class="btn btn-secondary btn-sm" disabled title="Rebuild merged result from current merge decisions">Reset Merged</button>
-            <button type="button" id="btn-clear-merged" class="btn btn-ghost btn-sm" title="Clear merged editor">Clear</button>
-            <button type="button" id="btn-copy-merged" class="btn btn-secondary btn-sm">Copy Merged</button>
-            <button type="button" id="btn-download-merged" class="btn btn-primary btn-sm">Download</button>
-          </div>
-        </div>
-        <div id="editor-merged-mount" class="editor-mount editor-mount-merged"></div>
-      </section>
+      <div id="mode-json" class="mode-view hidden"></div>
+      <div id="mode-csv" class="mode-view hidden"></div>
+      <div id="mode-image" class="mode-view hidden"></div>
+      <div id="mode-folder" class="mode-view hidden"></div>
     </main>
 
     <footer class="app-footer">
       <span>100% local in-browser processing — no source code leaves your machine or is saved to browser storage.</span>
     </footer>
+  </div>
+
+  <!-- Custom Ignore Rules Modal -->
+  <div id="modal-ignore-rules" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-ignore-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-ignore-title" class="modal-title">Custom Ignore Rules</h3>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="modal-ignore-rules" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">Matched substrings are stripped during line comparison without modifying your original source code.</p>
+
+        <div class="modal-section">
+          <h4 class="modal-subtitle">Quick Presets</h4>
+          <div id="ignore-presets-list" class="rules-list"></div>
+        </div>
+
+        <div class="modal-section">
+          <h4 class="modal-subtitle">Add Custom Pattern</h4>
+          <div class="rule-form">
+            <input type="text" id="new-rule-label" class="input-control" placeholder="Label (e.g. Build numbers)" />
+            <input type="text" id="new-rule-pattern" class="input-control" placeholder="Pattern (e.g. build-\d+)" />
+            <div class="rule-form-row">
+              <label class="check-option"><input type="checkbox" id="new-rule-regex" checked /><span>Regex</span></label>
+              <label class="check-option"><input type="checkbox" id="new-rule-case" /><span>Case-insensitive</span></label>
+              <button type="button" id="btn-add-ignore-rule" class="btn btn-primary btn-sm">Add Rule</button>
+            </div>
+            <p id="new-rule-error" class="form-error hidden"></p>
+          </div>
+        </div>
+
+        <div class="modal-section">
+          <h4 class="modal-subtitle">Custom Rules</h4>
+          <div id="ignore-custom-list" class="rules-list"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-apply-ignore-rules" class="btn btn-primary btn-sm">Apply &amp; Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Offline Change Analyzer Modal -->
+  <div id="modal-explain-changes" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-explain-title">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="modal-explain-title" class="modal-title">Explain Changes (100% Local Analysis)</h3>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="modal-explain-changes" aria-label="Close">✕</button>
+      </div>
+      <div id="explain-changes-body" class="modal-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary btn-sm" data-close-modal="modal-explain-changes">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Volatile RAM-Only Session History Modal -->
+  <div id="modal-history" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-history-title">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="modal-history-title" class="modal-title">Session History (RAM-Only)</h3>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="modal-history" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">Snapshots are stored strictly in volatile browser memory for this tab session and vanish on refresh or close.</p>
+        <div id="history-list" class="rules-list"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-clear-history" class="btn btn-secondary btn-sm">Clear History</button>
+        <button type="button" class="btn btn-primary btn-sm" data-close-modal="modal-history">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keyboard Shortcuts Modal -->
+  <div id="modal-shortcuts" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-shortcuts-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-shortcuts-title" class="modal-title">Keyboard Shortcuts</h3>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="modal-shortcuts" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="shortcuts-grid">
+          <div class="shortcut-row"><kbd>Ctrl / Cmd + Enter</kbd><span>Compare inputs</span></div>
+          <div class="shortcut-row"><kbd>Alt + ↑ / ↓</kbd><span>Previous / Next change block</span></div>
+          <div class="shortcut-row"><kbd>Alt + 1</kbd><span>Take Main on active change block</span></div>
+          <div class="shortcut-row"><kbd>Alt + 2</kbd><span>Take Production on active change block</span></div>
+          <div class="shortcut-row"><kbd>Alt + 3</kbd><span>Take Both on active block (3-Way mode)</span></div>
+          <div class="shortcut-row"><kbd>?</kbd><span>Open / close shortcuts guide</span></div>
+          <div class="shortcut-row"><kbd>Esc</kbd><span>Close open dialog</span></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary btn-sm" data-close-modal="modal-shortcuts">Close</button>
+      </div>
+    </div>
   </div>
 
   <!-- Toast feedback -->

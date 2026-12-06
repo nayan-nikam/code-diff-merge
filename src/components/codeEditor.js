@@ -3,6 +3,7 @@
  * - Synchronized line-number gutter
  * - Syntax-highlighted overlay backdrop
  * - Tab indentation support
+ * - Line wrap toggle & Drag-and-Drop file loading
  * - Scroll synchronization hooks
  * - Proper listener cleanup
  */
@@ -12,13 +13,15 @@ import { highlightCode } from '../engine/syntaxHighlighter.js';
 export class CodeEditor {
   /**
    * @param {HTMLElement} container
-   * @param {{ language?: string, placeholder?: string, ariaLabel?: string, onChange?: (val: string) => void, onScroll?: (top: number, left: number) => void }} options
+   * @param {{ language?: string, placeholder?: string, ariaLabel?: string, lineWrap?: boolean, onChange?: (val: string) => void, onScroll?: (top: number, left: number) => void, onFileDrop?: (text: string, filename: string) => void }} options
    */
   constructor(container, options = {}) {
     this.container = container;
     this.language = options.language || 'sql';
     this.onChange = options.onChange || null;
     this.onScroll = options.onScroll || null;
+    this.onFileDrop = options.onFileDrop || null;
+    this.onFilesDrop = options.onFilesDrop || null;
     this._syncingScroll = false;
     this._highlightTimer = null;
     this._lastLineCount = 0;
@@ -45,7 +48,8 @@ export class CodeEditor {
     this.textarea.spellcheck = false;
     this.textarea.autocomplete = 'off';
     this.textarea.autocapitalize = 'off';
-    this.textarea.setAttribute('wrap', 'off');
+    this.textarea.setAttribute('wrap', options.lineWrap ? 'soft' : 'off');
+    if (options.lineWrap) this.root.classList.add('is-wrapped');
     if (options.placeholder) this.textarea.placeholder = options.placeholder;
     if (options.ariaLabel) this.textarea.setAttribute('aria-label', options.ariaLabel);
 
@@ -58,10 +62,19 @@ export class CodeEditor {
     this._handleInput = this._handleInput.bind(this);
     this._handleScroll = this._handleScroll.bind(this);
     this._handleKeyDown = this._handleKeyDown.bind(this);
+    this._handleDragOver = this._handleDragOver.bind(this);
+    this._handleDragLeave = this._handleDragLeave.bind(this);
+    this._handleDrop = this._handleDrop.bind(this);
 
     this.textarea.addEventListener('input', this._handleInput);
     this.textarea.addEventListener('scroll', this._handleScroll, { passive: true });
     this.textarea.addEventListener('keydown', this._handleKeyDown);
+
+    if (this.onFileDrop || this.onFilesDrop) {
+      this.root.addEventListener('dragover', this._handleDragOver);
+      this.root.addEventListener('dragleave', this._handleDragLeave);
+      this.root.addEventListener('drop', this._handleDrop);
+    }
 
     this._renderGutter(1);
     this._renderHighlight();
@@ -87,6 +100,13 @@ export class CodeEditor {
     this._renderHighlight();
   }
 
+  setLineWrap(enabled) {
+    const wrap = Boolean(enabled);
+    this.root.classList.toggle('is-wrapped', wrap);
+    this.textarea.setAttribute('wrap', wrap ? 'soft' : 'off');
+    this.backdrop.scrollLeft = this.textarea.scrollLeft;
+  }
+
   setScroll(scrollTop, scrollLeft) {
     this._syncingScroll = true;
     this.textarea.scrollTop = scrollTop;
@@ -101,6 +121,35 @@ export class CodeEditor {
 
   focus() {
     this.textarea.focus();
+  }
+
+  _handleDragOver(e) {
+    if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    this.root.classList.add('is-dragover');
+  }
+
+  _handleDragLeave(e) {
+    if (e.relatedTarget && this.root.contains(e.relatedTarget)) return;
+    this.root.classList.remove('is-dragover');
+  }
+
+  async _handleDrop(e) {
+    this.root.classList.remove('is-dragover');
+    if (!e.dataTransfer || !e.dataTransfer.files || e.dataTransfer.files.length === 0) return;
+    e.preventDefault();
+    const files = Array.from(e.dataTransfer.files);
+    if (this.onFilesDrop) {
+      this.onFilesDrop(files);
+      return;
+    }
+    const file = files[0];
+    if (!file) return;
+    const text = await file.text();
+    if (this.onFileDrop) {
+      this.onFileDrop(text, file.name);
+    }
   }
 
   _handleInput() {
@@ -169,7 +218,6 @@ export class CodeEditor {
 
   _renderHighlight() {
     const text = this.textarea.value;
-    // Append trailing space when ending in newline so pre height matches textarea scrollHeight
     const display = text.endsWith('\n') ? text + ' ' : text;
     this.codeEl.innerHTML = highlightCode(display, this.language);
     this.backdrop.scrollTop = this.textarea.scrollTop;
@@ -181,6 +229,9 @@ export class CodeEditor {
     this.textarea.removeEventListener('input', this._handleInput);
     this.textarea.removeEventListener('scroll', this._handleScroll);
     this.textarea.removeEventListener('keydown', this._handleKeyDown);
+    this.root.removeEventListener('dragover', this._handleDragOver);
+    this.root.removeEventListener('dragleave', this._handleDragLeave);
+    this.root.removeEventListener('drop', this._handleDrop);
     this.root.remove();
   }
 }

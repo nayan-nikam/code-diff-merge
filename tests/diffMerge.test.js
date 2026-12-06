@@ -393,3 +393,295 @@ test('21. Unicode, special characters, multiple consecutive deletions/additions,
   assert.ok(wd.mainSegments.some((s) => s.changed && s.text === '10'));
   assert.ok(wd.prodSegments.some((s) => s.changed && s.text === '20'));
 });
+
+
+import { DEFAULT_IGNORE_RULE_PRESETS, computeCharDiff, generateUnifiedPatch } from '../src/engine/diffEngine.js';
+import { detectLanguageFromFilename } from '../src/config/languages.js';
+import { applyTextTransform } from '../src/engine/textTransforms.js';
+import { buildHtmlDiffReport } from '../src/engine/reportExporter.js';
+
+test('22. Character-level diff and >2000 char fallback to word diff', () => {
+  const diff = computeDiff('const value = "abc";\n', 'const value = "axc";\n', {
+    precision: 'char'
+  });
+  const segs = diff.changeBlocks[0].rows[0].wordDiff;
+  assert.ok(segs.mainSegments.some((s) => s.changed && s.text === 'b'));
+  assert.ok(segs.prodSegments.some((s) => s.changed && s.text === 'x'));
+
+  const longA = 'a'.repeat(2100) + ' ALPHA';
+  const longB = 'a'.repeat(2100) + ' BETA';
+  const longSegs = computeCharDiff(longA, longB);
+  assert.ok(longSegs.mainSegments.some((s) => s.changed && s.text === 'ALPHA'));
+  assert.ok(longSegs.prodSegments.some((s) => s.changed && s.text === 'BETA'));
+});
+
+test('23. Ignore case and Custom Ignore Rules (ISO timestamps, UUIDs, comments)', () => {
+  const main = 'SELECT * FROM Orders -- main note\n';
+  const prod = 'select * from orders -- prod note\n';
+
+  const caseDiff = computeDiff(main, prod, {
+    ignoreCase: true,
+    customIgnoreRules: [
+      { ...DEFAULT_IGNORE_RULE_PRESETS[2], enabled: true }
+    ]
+  });
+  assert.equal(caseDiff.isIdentical, true);
+
+  const tsA = 'id=123e4567-e89b-12d3-a456-426614174000 ts=2026-01-01T10:00:00Z\n';
+  const tsB = 'id=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee ts=2026-12-06T23:59:59Z\n';
+  const rulesDiff = computeDiff(tsA, tsB, {
+    customIgnoreRules: [
+      { ...DEFAULT_IGNORE_RULE_PRESETS[0], enabled: true },
+      { ...DEFAULT_IGNORE_RULE_PRESETS[1], enabled: true }
+    ]
+  });
+  assert.equal(rulesDiff.isIdentical, true);
+});
+
+test('24. Language detection, expanded highlighters, text transforms, patch & HTML report exports', () => {
+  assert.equal(detectLanguageFromFilename('app.py'), 'python');
+  assert.equal(detectLanguageFromFilename('Service.java'), 'java');
+  assert.equal(detectLanguageFromFilename('main.go'), 'go');
+  assert.equal(detectLanguageFromFilename('config.yaml'), 'yaml');
+  assert.equal(detectLanguageFromFilename('README.md'), 'markdown');
+  assert.equal(detectLanguageFromFilename('deploy.sh'), 'shell');
+  assert.equal(detectLanguageFromFilename('order.component.html'), 'angular-html');
+
+  assert.ok(highlightCode('def foo():\n  return 1', 'python').includes('tok-keyword'));
+  assert.ok(highlightCode('func main() {\n  return\n}', 'go').includes('tok-keyword'));
+
+  assert.equal(applyTextTransform('  b  \n  a  \n  b  ', 'dedupe-lines'), '  b  \n  a  ');
+  assert.equal(applyTextTransform('b\na', 'sort-asc'), 'a\nb');
+  assert.equal(applyTextTransform('{"b":2,"a":1}', 'prettify', 'json'), '{\n  "b": 2,\n  "a": 1\n}\n');
+
+  const diff = computeDiff('line1\nold\nline3\n', 'line1\nnew\nline3\n');
+  const patch = generateUnifiedPatch(diff, 'a/test.txt', 'b/test.txt');
+  assert.ok(patch.includes('--- a/test.txt'));
+  assert.ok(patch.includes('+++ b/test.txt'));
+  assert.ok(patch.includes('-old'));
+  assert.ok(patch.includes('+new'));
+
+  const html = buildHtmlDiffReport({ diffResult: diff, mergeState: createMergeState(diff), notesMap: { 'change-0': 'Verify change' } });
+  assert.ok(html.includes('Verify change'));
+  assert.ok(html.includes('Code Diff &amp; Merge Report'));
+});
+
+
+import zlib from 'node:zlib';
+import { computeJsonDiff, prettifyJsonText } from '../src/engine/jsonDiffEngine.js';
+import { parseDelimited, parseXlsxBuffer, computeTableDiff } from '../src/engine/csvDiffEngine.js';
+
+function buildTestZip(entries) {
+  const localChunks = [];
+  const centralChunks = [];
+  let offset = 0;
+
+  for (const { name, content, dataDescriptor = false } of entries) {
+    const nameBuf = Buffer.from(name, 'utf8');
+    const rawBuf = Buffer.from(content, 'utf8');
+    const compBuf = zlib.deflateRawSync(rawBuf);
+    const flags = dataDescriptor ? 0x08 : 0x00;
+
+    // Local File Header (with 0 sizes when dataDescriptor=true to test CD resilience!)
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0);
+    lh.writeUInt16LE(20, 4);
+    lh.writeUInt16LE(flags, 6);
+    lh.writeUInt16LE(8, 8); // deflate
+    lh.writeUInt32LE(dataDescriptor ? 0 : compBuf.length, 18);
+    lh.writeUInt32LE(dataDescriptor ? 0 : rawBuf.length, 22);
+    lh.writeUInt16LE(nameBuf.length, 26);
+
+    localChunks.push(lh, nameBuf, compBuf);
+
+    // Central Directory Header (always holds real sizes)
+    const ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0);
+    ch.writeUInt16LE(20, 4);
+    ch.writeUInt16LE(20, 6);
+    ch.writeUInt16LE(flags, 8);
+    ch.writeUInt16LE(8, 10);
+    ch.writeUInt32LE(compBuf.length, 20);
+    ch.writeUInt32LE(rawBuf.length, 24);
+    ch.writeUInt16LE(nameBuf.length, 28);
+    ch.writeUInt32LE(offset, 42);
+
+    centralChunks.push(ch, nameBuf);
+    offset += lh.length + nameBuf.length + compBuf.length;
+  }
+
+  const cdBuf = Buffer.concat(centralChunks);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(cdBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+
+  const full = Buffer.concat([...localChunks, cdBuf, eocd]);
+  return full.buffer.slice(full.byteOffset, full.byteOffset + full.byteLength);
+}
+
+test('25. JSON Structural Diff ignores key order and reports path deltas', () => {
+  const a = JSON.stringify({ b: 2, a: 1, nested: { x: true, keep: 'ok' } });
+  const b = JSON.stringify({ nested: { keep: 'ok', x: false, extra: 9 }, a: 1 });
+  const res = computeJsonDiff(a, b);
+
+  assert.equal(res.error, null);
+  assert.equal(res.stats.added, 1);
+  assert.equal(res.stats.removed, 1);
+  assert.equal(res.stats.changed, 1);
+  assert.equal(res.stats.unchanged, 2);
+  assert.ok(prettifyJsonText('{"b":1,"a":2}').indexOf('"a"') < prettifyJsonText('{"b":1,"a":2}').indexOf('"b"'));
+});
+
+test('26. CSV/TSV parser and cell-by-cell table diff', () => {
+  const mainRows = parseDelimited('ID,Name,Price\n1,"Widget, A",10.00\n2,Gadget,20.00\n');
+  const prodRows = parseDelimited('ID,Name,Price\n1,"Widget, A",12.00\n2,Gadget,20.00\n3,Tool,30.00\n');
+
+  const diff = computeTableDiff(mainRows, prodRows);
+  assert.equal(diff.stats.modifiedRows, 1);
+  assert.equal(diff.stats.unchangedRows, 2);
+  assert.equal(diff.stats.addedRows, 1);
+  assert.equal(diff.stats.changedCells, 1);
+});
+
+test('27. Pure-JS XLSX parser handles data descriptors, sharedStrings, inlineStr, multiple sheets, and rejects OLE2', async () => {
+  const xlsxBuf = buildTestZip([
+    {
+      name: 'xl/workbook.xml',
+      dataDescriptor: true,
+      content: '<workbook><sheets><sheet name="Orders" r:id="rId1"/><sheet name="Taxes" r:id="rId2"/></sheets></workbook>'
+    },
+    {
+      name: 'xl/_rels/workbook.xml.rels',
+      content: '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/></Relationships>'
+    },
+    {
+      name: 'xl/sharedStrings.xml',
+      dataDescriptor: true,
+      content: '<sst><si><t>Customer</t></si><si><t>ACME</t></si></sst>'
+    },
+    {
+      name: 'xl/worksheets/sheet1.xml',
+      dataDescriptor: true,
+      content: '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="inlineStr"><is><t>Amount</t></is></c></row><row r="2"><c r="A2" t="s"><v>1</v></c><c r="B2"><v>420</v></c></row></sheetData></worksheet>'
+    },
+    {
+      name: 'xl/worksheets/sheet2.xml',
+      content: '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>GST</t></is></c></row></sheetData></worksheet>'
+    }
+  ]);
+
+  const parsed = await parseXlsxBuffer(xlsxBuf);
+  assert.equal(parsed.sheets.length, 2);
+  assert.equal(parsed.sheets[0].name, 'Orders');
+  assert.deepEqual(parsed.sheets[0].rows, [
+    ['Customer', 'Amount'],
+    ['ACME', '420']
+  ]);
+  assert.equal(parsed.sheets[1].name, 'Taxes');
+  assert.deepEqual(parsed.sheets[1].rows, [['GST']]);
+
+  // Encrypted / legacy OLE2 magic bytes rejected gracefully
+  const ole2 = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]).buffer;
+  await assert.rejects(() => parseXlsxBuffer(ole2), /not supported/);
+});
+
+
+import { computeThreeWayDiff } from '../src/engine/diffEngine.js';
+import { analyzeChanges } from '../src/engine/changeAnalyzer.js';
+
+test('28. 3-Way Diff auto-resolves non-conflicting hunks, detects true conflicts, and preserves EOLs on Take Both', () => {
+  const base = 'LINE 1\r\nLINE 2\r\nLINE 3\r\nMID\r\nLINE 4';
+  const main = 'LINE 1 MAIN\r\nLINE 2\r\nLINE 3\r\nMID\r\nLINE 4 MAIN';
+  const prod = 'LINE 1\r\nLINE 2\r\nLINE 3 PROD\r\nMID\r\nLINE 4 PROD';
+
+  const diff = computeThreeWayDiff(base, main, prod);
+  assert.equal(diff.isThreeWay, true);
+  assert.equal(diff.changeBlocks.length, 3);
+  assert.equal(diff.changeBlocks[0].threeWayStatus, 'main-only');
+  assert.equal(diff.changeBlocks[1].threeWayStatus, 'prod-only');
+  assert.equal(diff.changeBlocks[2].threeWayStatus, 'conflict');
+  assert.equal(diff.conflictCount, 1);
+
+  let state = createMergeState(diff);
+  assert.equal(state.decisions[diff.changeBlocks[0].id].choice, 'main');
+  assert.equal(state.decisions[diff.changeBlocks[0].id].resolved, true);
+  assert.equal(state.decisions[diff.changeBlocks[1].id].choice, 'production');
+  assert.equal(state.decisions[diff.changeBlocks[1].id].resolved, true);
+  assert.equal(state.decisions[diff.changeBlocks[2].id].resolved, false);
+
+  // Take Both on conflict block where LINE 4 MAIN had no trailing newline
+  state = setBlockDecision(state, diff.changeBlocks[2].id, 'both');
+  const merged = assembleMergedCode(diff, state.decisions);
+  assert.equal(
+    merged,
+    'LINE 1 MAIN\r\nLINE 2\r\nLINE 3 PROD\r\nMID\r\nLINE 4 MAIN\r\nLINE 4 PROD'
+  );
+});
+
+test('29. Offline Change Analyzer detects SQL/code risk flags and symbol changes', () => {
+  const main = 'CREATE PROCEDURE dbo.usp_Old AS\nSELECT 1;\n';
+  const prod = [
+    'CREATE PROCEDURE dbo.usp_New AS',
+    'SELECT * FROM Orders WITH (NOLOCK);',
+    'DROP TABLE dbo.LegacyAudit;',
+    'console.log("debug");',
+    'const api_key = "supersecretvalue123";'
+  ].join('\n') + '\n';
+
+  const diff = computeDiff(main, prod);
+  const analysis = analyzeChanges(diff);
+
+  assert.ok(analysis.addedSymbols.some((s) => s.name === 'dbo.usp_New'));
+  assert.ok(analysis.removedSymbols.some((s) => s.name === 'dbo.usp_Old'));
+  assert.ok(analysis.flags.some((f) => f.id === 'sql-nolock'));
+  assert.ok(analysis.flags.some((f) => f.id === 'sql-destructive-ddl'));
+  assert.ok(analysis.flags.some((f) => f.id === 'debug-console'));
+  assert.ok(analysis.flags.some((f) => f.id === 'hardcoded-secret'));
+});
+
+import { detectFileSide, pairUploadedFiles } from '../src/engine/fileSideDetector.js';
+
+test('30. Smart Upload file side detection and 2-file pairing (before/after, name + me, camelCase)', () => {
+  assert.equal(detectFileSide('csp_insert(before).sql'), 'main');
+  assert.equal(detectFileSide('csp_insert(After).sql'), 'production');
+  assert.equal(detectFileSide('Before_csp_insert.sql'), 'main');
+  assert.equal(detectFileSide('AFTER_csp_insert.sql'), 'production');
+  assert.equal(detectFileSide('cspInsertBefore.sql'), 'main');
+  assert.equal(detectFileSide('cspInsertAfter.sql'), 'production');
+  assert.equal(detectFileSide('csp_insert(me).sql'), 'production');
+  assert.equal(detectFileSide('csp_insert_me.sql'), 'production');
+  assert.equal(detectFileSide('csp_insert_ME.sql'), 'production');
+  assert.equal(detectFileSide('cspInsertMe.sql'), 'production');
+
+  // Neutral / common filenames must not false-match
+  assert.equal(detectFileSide('csp_insert.sql'), null);
+  assert.equal(detectFileSide('readme.sql'), null);
+  assert.equal(detectFileSide('schema.sql'), null);
+  assert.equal(detectFileSide('theme.css'), null);
+  assert.equal(detectFileSide('method.ts'), null);
+
+  // Pairing regardless of selection order
+  const p1 = pairUploadedFiles({ name: 'csp_insert(After).sql' }, { name: 'csp_insert(before).sql' });
+  assert.equal(p1.main.name, 'csp_insert(before).sql');
+  assert.equal(p1.production.name, 'csp_insert(After).sql');
+
+  const p2 = pairUploadedFiles({ name: 'csp_insert(me).sql' }, { name: 'csp_insert.sql' });
+  assert.equal(p2.main.name, 'csp_insert.sql');
+  assert.equal(p2.production.name, 'csp_insert(me).sql');
+
+  const p3 = pairUploadedFiles({ name: 'csp_insert.sql' }, { name: 'csp_insert_me.sql' });
+  assert.equal(p3.main.name, 'csp_insert.sql');
+  assert.equal(p3.production.name, 'csp_insert_me.sql');
+
+  const p4 = pairUploadedFiles({ name: 'csp_insertme.sql' }, { name: 'csp_insert.sql' });
+  assert.equal(p4.main.name, 'csp_insert.sql');
+  assert.equal(p4.production.name, 'csp_insertme.sql');
+
+  // Two arbitrary neutral files: first -> main, second -> production
+  const p5 = pairUploadedFiles({ name: 'proc_v1.sql' }, { name: 'proc_v2.sql' });
+  assert.equal(p5.main.name, 'proc_v1.sql');
+  assert.equal(p5.production.name, 'proc_v2.sql');
+});

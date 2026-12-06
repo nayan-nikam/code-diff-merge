@@ -1,5 +1,5 @@
 /**
- * Lightweight, XSS-safe regex syntax highlighter supporting all 12 configured languages.
+ * Lightweight, XSS-safe regex syntax highlighter supporting all 18 configured languages.
  * Falls back cleanly to escaped plain text for unsupported languages or very large files.
  */
 
@@ -26,7 +26,7 @@ const SQL_KEYWORDS = new Set([
   'INT', 'BIGINT', 'SMALLINT', 'TINYINT', 'BIT', 'DECIMAL', 'NUMERIC', 'FLOAT',
   'VARCHAR', 'NVARCHAR', 'CHAR', 'NCHAR', 'DATETIME', 'DATETIME2', 'DATE', 'TEXT',
   'PRIMARY', 'KEY', 'FOREIGN', 'CONSTRAINT', 'DEFAULT', 'IDENTITY', 'WITH', 'NOLOCK',
-  'GO', 'USE', 'SET', 'OFF'
+  'GO', 'USE', 'OFF'
 ]);
 
 const TS_KEYWORDS = new Set([
@@ -48,6 +48,42 @@ const CSHARP_KEYWORDS = new Set([
   'var', 'int', 'long', 'short', 'byte', 'bool', 'string', 'decimal', 'double',
   'float', 'char', 'object', 'null', 'true', 'false', 'get', 'set', 'init', 'ref',
   'out', 'params', 'is', 'as', 'typeof', 'nameof', 'Task', 'List', 'IEnumerable'
+]);
+
+const PYTHON_KEYWORDS = new Set([
+  'False', 'None', 'True', 'and', 'as', 'assert', 'async', 'await', 'break',
+  'class', 'continue', 'def', 'del', 'elif', 'else', 'except', 'finally',
+  'for', 'from', 'global', 'if', 'import', 'in', 'is', 'lambda', 'nonlocal',
+  'not', 'or', 'pass', 'raise', 'return', 'try', 'while', 'with', 'yield',
+  'match', 'case', 'self', 'cls', 'int', 'str', 'float', 'bool', 'list', 'dict', 'set', 'tuple'
+]);
+
+const JAVA_KEYWORDS = new Set([
+  'abstract', 'assert', 'boolean', 'break', 'byte', 'case', 'catch', 'char',
+  'class', 'const', 'continue', 'default', 'do', 'double', 'else', 'enum',
+  'extends', 'final', 'finally', 'float', 'for', 'goto', 'if', 'implements',
+  'import', 'instanceof', 'int', 'interface', 'long', 'native', 'new', 'package',
+  'private', 'protected', 'public', 'record', 'return', 'sealed', 'short', 'static',
+  'strictfp', 'super', 'switch', 'synchronized', 'this', 'throw', 'throws',
+  'transient', 'try', 'var', 'void', 'volatile', 'while', 'true', 'false', 'null',
+  'String', 'List', 'Map', 'Set', 'Optional', 'Override'
+]);
+
+const GO_KEYWORDS = new Set([
+  'break', 'case', 'chan', 'const', 'continue', 'default', 'defer', 'else',
+  'fallthrough', 'for', 'func', 'go', 'goto', 'if', 'import', 'interface',
+  'map', 'package', 'range', 'return', 'select', 'struct', 'switch', 'type',
+  'var', 'true', 'false', 'nil', 'iota', 'string', 'int', 'int64', 'int32',
+  'uint', 'uint64', 'float64', 'float32', 'bool', 'byte', 'rune', 'error', 'any',
+  'make', 'len', 'cap', 'append', 'copy', 'delete', 'new', 'panic', 'recover'
+]);
+
+const SHELL_KEYWORDS = new Set([
+  'if', 'then', 'else', 'elif', 'fi', 'case', 'esac', 'for', 'select', 'while',
+  'until', 'do', 'done', 'in', 'function', 'time', 'coproc', 'local', 'export',
+  'readonly', 'declare', 'typeset', 'unset', 'return', 'exit', 'break', 'continue',
+  'echo', 'printf', 'read', 'cd', 'pwd', 'set', 'shift', 'trap', 'source',
+  'true', 'false', 'sudo', 'grep', 'awk', 'sed', 'curl', 'git', 'docker', 'npm'
 ]);
 
 function highlightSql(code) {
@@ -96,6 +132,114 @@ function highlightCLike(code, keywords, allowDecorators = false) {
     } else if (/^\d/.test(tok)) {
       out += `<span class="tok-number">${esc}</span>`;
     } else if (keywords.has(tok)) {
+      out += `<span class="tok-keyword">${esc}</span>`;
+    } else {
+      out += esc;
+    }
+    last = regex.lastIndex;
+  }
+  if (last < code.length) out += escapeHtml(code.slice(last));
+  return out;
+}
+
+function highlightPython(code) {
+  const regex = /(#[^\n]*|"""[\s\S]*?"""|'''[\s\S]*?'''|[furbFURB]?"(?:\\.|[^"\\])*"|[furbFURB]?'(?:\\.|[^'\\])*'|@[A-Za-z_][A-Za-z0-9_.]*|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)/g;
+  let out = '';
+  let last = 0;
+  let m;
+  while ((m = regex.exec(code)) !== null) {
+    if (m.index > last) out += escapeHtml(code.slice(last, m.index));
+    const tok = m[0];
+    const esc = escapeHtml(tok);
+    if (tok.startsWith('#')) {
+      out += `<span class="tok-comment">${esc}</span>`;
+    } else if (tok.startsWith('@')) {
+      out += `<span class="tok-decorator">${esc}</span>`;
+    } else if (tok.startsWith('"') || tok.startsWith("'") || /^[furbFURB]["']/.test(tok)) {
+      out += `<span class="tok-string">${esc}</span>`;
+    } else if (/^\d/.test(tok)) {
+      out += `<span class="tok-number">${esc}</span>`;
+    } else if (PYTHON_KEYWORDS.has(tok)) {
+      out += `<span class="tok-keyword">${esc}</span>`;
+    } else {
+      out += esc;
+    }
+    last = regex.lastIndex;
+  }
+  if (last < code.length) out += escapeHtml(code.slice(last));
+  return out;
+}
+
+function highlightYaml(code) {
+  const regex = /(#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|^[ \t-]*[A-Za-z0-9_.-]+(?=\s*:)|\b(?:true|false|null|yes|no)\b|-?\b\d+(?:\.\d+)?\b)/gm;
+  let out = '';
+  let last = 0;
+  let m;
+  while ((m = regex.exec(code)) !== null) {
+    if (m.index > last) out += escapeHtml(code.slice(last, m.index));
+    const tok = m[0];
+    const esc = escapeHtml(tok);
+    if (tok.startsWith('#')) {
+      out += `<span class="tok-comment">${esc}</span>`;
+    } else if (tok.startsWith('"') || tok.startsWith("'")) {
+      out += `<span class="tok-string">${esc}</span>`;
+    } else if (tok === 'true' || tok === 'false' || tok === 'null' || tok === 'yes' || tok === 'no') {
+      out += `<span class="tok-keyword">${esc}</span>`;
+    } else if (/^-?\d/.test(tok)) {
+      out += `<span class="tok-number">${esc}</span>`;
+    } else {
+      out += `<span class="tok-attr">${esc}</span>`;
+    }
+    last = regex.lastIndex;
+  }
+  if (last < code.length) out += escapeHtml(code.slice(last));
+  return out;
+}
+
+function highlightMarkdown(code) {
+  const regex = /(```[\s\S]*?```|`[^`\n]+`|^#{1,6}[ \t]+[^\n]*|\[[^\]]+\]\([^)]+\)|\*\*[^*\n]+\*\*|__[^_\n]+__|^[ \t]*[-*+][ \t]|^[ \t]*>\s?[^\n]*)/gm;
+  let out = '';
+  let last = 0;
+  let m;
+  while ((m = regex.exec(code)) !== null) {
+    if (m.index > last) out += escapeHtml(code.slice(last, m.index));
+    const tok = m[0];
+    const esc = escapeHtml(tok);
+    if (tok.startsWith('```') || tok.startsWith('`')) {
+      out += `<span class="tok-string">${esc}</span>`;
+    } else if (tok.startsWith('#')) {
+      out += `<span class="tok-keyword">${esc}</span>`;
+    } else if (tok.startsWith('[')) {
+      out += `<span class="tok-attr">${esc}</span>`;
+    } else if (tok.startsWith('**') || tok.startsWith('__')) {
+      out += `<span class="tok-decorator">${esc}</span>`;
+    } else {
+      out += `<span class="tok-comment">${esc}</span>`;
+    }
+    last = regex.lastIndex;
+  }
+  if (last < code.length) out += escapeHtml(code.slice(last));
+  return out;
+}
+
+function highlightShell(code) {
+  const regex = /(#[^\n]*|"(?:\\.|[^"\\])*"|'[^']*'|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|\$[0-9@*#?$!]|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_-]*\b)/g;
+  let out = '';
+  let last = 0;
+  let m;
+  while ((m = regex.exec(code)) !== null) {
+    if (m.index > last) out += escapeHtml(code.slice(last, m.index));
+    const tok = m[0];
+    const esc = escapeHtml(tok);
+    if (tok.startsWith('#')) {
+      out += `<span class="tok-comment">${esc}</span>`;
+    } else if (tok.startsWith('"') || tok.startsWith("'")) {
+      out += `<span class="tok-string">${esc}</span>`;
+    } else if (tok.startsWith('$')) {
+      out += `<span class="tok-variable">${esc}</span>`;
+    } else if (/^\d/.test(tok)) {
+      out += `<span class="tok-number">${esc}</span>`;
+    } else if (SHELL_KEYWORDS.has(tok)) {
       out += `<span class="tok-keyword">${esc}</span>`;
     } else {
       out += esc;
@@ -207,6 +351,18 @@ export function highlightCode(code, languageId) {
         return highlightCLike(code, TS_KEYWORDS, false);
       case 'csharp':
         return highlightCLike(code, CSHARP_KEYWORDS, false);
+      case 'java':
+        return highlightCLike(code, JAVA_KEYWORDS, true);
+      case 'go':
+        return highlightCLike(code, GO_KEYWORDS, false);
+      case 'python':
+        return highlightPython(code);
+      case 'yaml':
+        return highlightYaml(code);
+      case 'markdown':
+        return highlightMarkdown(code);
+      case 'shell':
+        return highlightShell(code);
       case 'html':
       case 'xml':
         return highlightMarkup(code);
