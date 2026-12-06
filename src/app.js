@@ -9,7 +9,6 @@ import {
   getLanguageById,
   detectLanguageFromFilename
 } from './config/languages.js';
-import { SAMPLE_SNIPPETS } from './config/samples.js';
 import {
   DEFAULT_IGNORE_RULE_PRESETS,
   computeDiff,
@@ -76,7 +75,6 @@ class CodeDiffMergeApp {
   _cacheElements() {
     this.el = {
       statusBadge: document.getElementById('status-badge'),
-      sampleSelect: document.getElementById('sample-select'),
       btnSwap: document.getElementById('btn-swap'),
       btnResetAll: document.getElementById('btn-reset-all'),
       btnCompare: document.getElementById('btn-compare'),
@@ -466,14 +464,6 @@ class CodeDiffMergeApp {
     }
     this.el.btnSwap.addEventListener('click', () => this._swapActiveMode());
     this.el.btnResetAll.addEventListener('click', () => this._resetActiveMode());
-    this.el.sampleSelect.addEventListener('change', (e) => {
-      const key = e.target.value;
-      if (key && SAMPLE_SNIPPETS[key]) {
-        if (this.activeMode !== 'text') this._switchMode('text');
-        this.loadSample(key);
-      }
-      e.target.value = '';
-    });
 
     // Language selectors
     this.el.langBase.addEventListener('change', (e) => {
@@ -1923,55 +1913,6 @@ class CodeDiffMergeApp {
     this._updateSummaryAndControls();
     this._setStatus('Ready', 'idle');
     this._showToast('Workspace reset');
-  }
-
-  loadSample(key) {
-    const sample = SAMPLE_SNIPPETS[key];
-    if (!sample) return;
-
-    this.baseFileName = '';
-    this.mainFileName = '';
-    this.prodFileName = '';
-    this._updateFileBadges();
-    this.el.langBase.value = sample.language;
-    this.el.langMain.value = sample.language;
-    this.el.langProd.value = sample.language;
-    this.el.optSidebarSyntax.value = sample.language;
-    this.baseEditor.setLanguage(sample.language);
-    this.mainEditor.setLanguage(sample.language);
-    this.prodEditor.setLanguage(sample.language);
-    this.mergedEditor.setLanguage(sample.language);
-    this._updateMergedLanguageBadge();
-
-    this.baseEditor.setValue(sample.main, true);
-    this.mainEditor.setValue(sample.main, true);
-    this.prodEditor.setValue(sample.production, true);
-    this.diffResult = null;
-    this.mergeState = null;
-    this.notesMap = {};
-    this.activeChangeIndex = -1;
-    this.isOutdated = false;
-    this.hasManualEdits = false;
-    this.el.manualEditBadge.classList.add('hidden');
-    if (this.el.workbenchMain) {
-      this.el.workbenchMain.classList.remove('has-diff', 'is-editing-inputs');
-    }
-    if (this.el.textWorkbench) {
-      this.el.textWorkbench.classList.remove('has-diff');
-    }
-    this._switchSidebarTab('history');
-    this._setInputsCollapsed(false);
-    this._toggleMergedExpanded(false);
-    this._hideNotice();
-    this.diffViewer.resetExpanded();
-    this.diffViewer.render(null, null, this._getViewOptions());
-    this._renderMinimap();
-    this._updateSummaryAndControls();
-    this._setStatus('Ready', 'idle');
-    this._showToast(`Loaded sample: ${sample.label} — click Compare to view diff`);
-    if (this.realtimeEnabled) {
-      this._scheduleRealtimeDiff();
-    }
   }
 
   _updateMergedLanguageBadge() {

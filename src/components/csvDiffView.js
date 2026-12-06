@@ -21,7 +21,6 @@ export class CsvDiffView {
       <div class="mode-panel">
         <div class="mode-toolbar">
           <div class="toolbar-group">
-            <button type="button" id="csv-btn-sample" class="btn btn-secondary btn-sm">Load Sample</button>
             <button type="button" id="csv-btn-clear" class="btn btn-ghost btn-sm">Clear</button>
           </div>
           <div class="toolbar-group">
@@ -84,7 +83,6 @@ export class CsvDiffView {
     this.elResults = this.container.querySelector('#csv-results');
 
     this.container.querySelector('#csv-btn-compare').addEventListener('click', () => this.compare());
-    this.container.querySelector('#csv-btn-sample').addEventListener('click', () => this.loadSample());
     this.container.querySelector('#csv-btn-clear').addEventListener('click', () => this.clear());
 
     this.elWs.addEventListener('change', () => this.compare());
@@ -198,26 +196,6 @@ export class CsvDiffView {
     if (sheet) {
       ta.value = this._rowsToCsv(sheet.rows);
     }
-  }
-
-  loadSample() {
-    this.mainWorkbook = null;
-    this.prodWorkbook = null;
-    this.elSheetMain.classList.add('hidden');
-    this.elSheetProd.classList.add('hidden');
-    this.elMain.value = [
-      'SKU,Product,Rate,TaxPct,Active',
-      '1001,ERP Base License,499.00,18,TRUE',
-      '1002,Payroll Addon,149.00,18,TRUE',
-      '1003,Legacy Connector,99.00,12,FALSE'
-    ].join('\n');
-    this.elProd.value = [
-      'SKU,Product,Rate,TaxPct,Active',
-      '1001,ERP Base License,549.00,18,TRUE',
-      '1002,Payroll Addon,149.00,18,TRUE',
-      '1004,GST E-Invoice Pack,199.00,18,TRUE'
-    ].join('\n');
-    this.compare();
   }
 
   clear() {

@@ -19,7 +19,6 @@ export class JsonDiffView {
       <div class="mode-panel">
         <div class="mode-toolbar">
           <div class="toolbar-group">
-            <button type="button" id="json-btn-sample" class="btn btn-secondary btn-sm">Load Sample</button>
             <button type="button" id="json-btn-prettify" class="btn btn-secondary btn-sm">Prettify Both</button>
             <button type="button" id="json-btn-clear" class="btn btn-ghost btn-sm">Clear</button>
           </div>
@@ -78,7 +77,6 @@ export class JsonDiffView {
 
     this.container.querySelector('#json-btn-compare').addEventListener('click', () => this.compare());
     this.container.querySelector('#json-btn-prettify').addEventListener('click', () => this.prettifyBoth());
-    this.container.querySelector('#json-btn-sample').addEventListener('click', () => this.loadSample());
     this.container.querySelector('#json-btn-clear').addEventListener('click', () => this.clear());
     this.elChangedOnly.addEventListener('change', () => this._renderResults());
 
@@ -108,23 +106,6 @@ export class JsonDiffView {
     };
     wireUpload('#json-upload-main', '#json-file-main', 'main');
     wireUpload('#json-upload-prod', '#json-file-prod', 'production');
-  }
-
-  loadSample() {
-    this.elMain.value = JSON.stringify({
-      service: 'erp-tax-engine',
-      version: '2.1.0',
-      features: { gstRounding: true, multiCurrency: false },
-      thresholds: [100, 500, 1000],
-      owner: 'core-team'
-    }, null, 2);
-    this.elProd.value = JSON.stringify({
-      version: '2.2.0',
-      service: 'erp-tax-engine',
-      thresholds: [100, 750, 1000, 5000],
-      features: { multiCurrency: true, gstRounding: true, auditTrail: 'strict' }
-    }, null, 2);
-    this.compare();
   }
 
   prettifyBoth() {
